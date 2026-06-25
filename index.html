@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-title" content="Phone">
+<title>Incoming Call</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    height: 100%; width: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+    overflow: hidden;
+    background: #000;
+    color: #fff;
+    overscroll-behavior: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .device-wrap {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: #111;
+  }
+
+  .device {
+    position: relative;
+    width: 100%; height: 100dvh;
+    overflow: hidden;
+    background: #000;
+  }
+
+  @media (min-width: 600px) {
+    .device {
+      width: 390px; height: 800px; max-height: 95vh;
+      border-radius: 48px;
+      box-shadow: 0 0 0 11px #1a1a1a, 0 0 0 13px #2a2a2a, 0 30px 80px rgba(0,0,0,0.8);
+    }
+    .device::before {
+      content: "";
+      position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+      width: 110px; height: 30px;
+      background: #1a1a1a; border-radius: 20px;
+      z-index: 100; pointer-events: none;
+    }
+  }
+
+  /* BG blur photo */
+  .bg-blur {
+    position: absolute; inset: 0;
+    background: linear-gradient(180deg, #1a1a2e 0%, #0d0d1a 50%, #000 100%);
+    z-index: 0;
+    transition: all 0.8s ease;
+  }
+  .bg-blur.revealed {
+    background: none;
+  }
+  .bg-photo {
+    position: absolute; inset: 0;
+    background-image: url('https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=800&auto=format&q=80');
+    background-size: cover;
+    background-position: center top;
+    opacity: 0;
+    transition: opacity 0.8s ease;
+    z-index: 0;
+  }
+  .bg-photo.show { opacity: 1; }
+  .bg-overlay {
+    position: absolute; inset: 0;
+    background: linear-gradient(180deg,
+      rgba(0,0,0,0.3) 0%,
+      rgba(0,0,0,0.15) 30%,
+      rgba(0,0,0,0.6) 65%,
+      rgba(0,0,0,0.92) 100%
+    );
+    z-index: 1;
+  }
+
+  /* STATUS BAR */
+  .status-bar {
+    position: relative; z-index: 10;
+    padding: calc(env(safe-area-inset-top, 0) + 14px) 24px 0;
+    display: flex; align-items: center; justify-content: space-between;
+    flex-shrink: 0;
+  }
+  @media (min-width: 600px) { .status-bar { padding-top: 50px; } }
+
+  .status-time {
+    font-size: 15px; font-weight: 700; letter-spacing: -0.3px;
+    color: #fff;
+  }
+  .status-icons {
+    display: flex; align-items: center; gap: 6px;
+    color: #fff;
+  }
+  .status-icons svg { width: 16px; height: 16px; }
+
+  /* MAIN CONTENT */
+  .call-content {
+    position: relative; z-index: 5;
+    display: flex; flex-direction: column; align-items: center;
+    padding-top: 28px;
+  }
+
+  /* Search button top right */
+  .search-btn {
+    position: absolute; z-index: 20;
+    top: calc(env(safe-area-inset-top, 0) + 14px);
+    right: 18px;
+    width: 38px; height: 38px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.18);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.2);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.3);
+  }
+  @media (min-width: 600px) { .search-btn { top: 50px; } }
+  .search-btn:active { transform: scale(0.9); background: rgba(255,255,255,0.28); }
+  .search-btn svg { width: 18px; height: 18px; color: #fff; }
+
+  /* Reveal button */
+  .reveal-wrap {
+    position: absolute; z-index: 20;
+    top: calc(env(safe-area-inset-top, 0) + 62px);
+    right: 14px;
+    opacity: 0;
+    transform: scale(0.8) translateY(-10px);
+    pointer-events: none;
+    transition: all 0.3s cubic-bezier(.34,1.56,.64,1);
+  }
+  @media (min-width: 600px) { .reveal-wrap { top: 98px; } }
+  .reveal-wrap.show {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    pointer-events: auto;
+  }
+  .reveal-btn {
+    background: rgba(255,255,255,0.95);
+    color: #000;
+    border: none;
+    border-radius: 14px;
+    padding: 9px 14px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex; align-items: center; gap: 6px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+  .reveal-btn:active { transform: scale(0.95); }
+  .reveal-btn svg { width: 14px; height: 14px; color: #007aff; }
+
+  /* Avatar area */
+  .avatar-wrap {
+    position: relative;
+    width: 120px; height: 120px;
+    margin-bottom: 16px;
+  }
+
+  /* Unknown avatar */
+  .avatar-unknown {
+    width: 120px; height: 120px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.15);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.2);
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.5s ease;
+    position: absolute; top: 0; left: 0;
+  }
+  .avatar-unknown.hide {
+    opacity: 0;
+    transform: scale(0.7);
+    pointer-events: none;
+  }
+  .avatar-unknown svg { width: 60px; height: 60px; color: rgba(255,255,255,0.6); }
+
+  /* Revealed avatar */
+  .avatar-photo {
+    width: 120px; height: 120px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 3px solid rgba(255,255,255,0.4);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    opacity: 0;
+    transform: scale(0.7);
+    transition: all 0.5s cubic-bezier(.34,1.56,.64,1) 0.1s;
+    position: absolute; top: 0; left: 0;
+  }
+  .avatar-photo.show {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  /* Pulse rings */
+  .pulse-ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.25);
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%) scale(1);
+    animation: ringPulse 2.5s ease-out infinite;
+    pointer-events: none;
+  }
+  .pulse-ring:nth-child(1) { width: 130px; height: 130px; animation-delay: 0s; }
+  .pulse-ring:nth-child(2) { width: 150px; height: 150px; animation-delay: 0.6s; }
+  .pulse-ring:nth-child(3) { width: 170px; height: 170px; animation-delay: 1.2s; }
+  @keyframes ringPulse {
+    0%   { transform: translate(-50%,-50%) scale(0.95); opacity: 0.6; }
+    100% { transform: translate(-50%,-50%) scale(1.4); opacity: 0; }
+  }
+
+  /* Call info */
+  .call-label {
+    font-size: 15px; font-weight: 600;
+    color: rgba(255,255,255,0.75);
+    letter-spacing: 0.2px;
+    margin-bottom: 6px;
+    transition: opacity 0.4s ease;
+  }
+  .call-label.hide { opacity: 0; }
+
+  .caller-name {
+    font-size: 36px; font-weight: 700;
+    letter-spacing: -1px; color: #fff;
+    text-align: center;
+    margin-bottom: 6px;
+    line-height: 1.1;
+    transition: all 0.5s ease;
+  }
+
+  .caller-number {
+    font-size: 16px; font-weight: 500;
+    color: rgba(255,255,255,0.75);
+    letter-spacing: 0.5px;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: all 0.5s ease 0.3s;
+    margin-bottom: 4px;
+  }
+  .caller-number.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .call-duration {
+    font-size: 16px; font-weight: 500;
+    color: rgba(255,255,255,0.7);
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.5px;
+  }
+
+  /* CALL ACTIONS (mid buttons) */
+  .call-actions {
+    position: absolute; z-index: 5;
+    bottom: 180px;
+    left: 0; right: 0;
+    display: flex; justify-content: center; gap: 24px;
+  }
+  @media (max-height: 700px) { .call-actions { bottom: 150px; } }
+
+  .action-btn {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    cursor: pointer;
+  }
+  .action-circle {
+    width: 60px; height: 60px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.18);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.12);
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s ease;
+  }
+  .action-btn:active .action-circle { transform: scale(0.92); background: rgba(255,255,255,0.28); }
+  .action-circle svg { width: 26px; height: 26px; color: #fff; }
+  .action-label {
+    font-size: 12px; font-weight: 600;
+    color: rgba(255,255,255,0.75); letter-spacing: 0.2px;
+  }
+  .action-circle.active { background: #fff; }
+  .action-circle.active svg { color: #000; }
+
+  /* DECLINE / ANSWER */
+  .call-buttons {
+    position: absolute; z-index: 5;
+    bottom: calc(env(safe-area-inset-bottom, 0) + 40px);
+    left: 0; right: 0;
+    display: flex; justify-content: space-around; align-items: center;
+    padding: 0 30px;
+  }
+
+  .call-btn-wrap {
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+  .call-btn {
+    width: 72px; height: 72px;
+    border-radius: 50%;
+    border: none;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+  .call-btn:active { transform: scale(0.92); }
+  .call-btn.decline { background: #ff3b30; }
+  .call-btn.answer  { background: #34c759; }
+  .call-btn svg { width: 32px; height: 32px; color: #fff; }
+  .call-btn-label {
+    font-size: 13px; font-weight: 600;
+    color: rgba(255,255,255,0.85);
+  }
+
+  /* Remind later */
+  .remind-btn {
+    position: absolute; z-index: 5;
+    bottom: calc(env(safe-area-inset-bottom, 0) + 130px);
+    left: 50%; transform: translateX(-50%);
+    background: none; border: none;
+    color: rgba(255,255,255,0.6);
+    font-family: inherit; font-size: 13px; font-weight: 600;
+    cursor: pointer; white-space: nowrap;
+  }
+
+  /* Scan animation overlay */
+  .scan-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+  }
+  .scan-overlay.show { opacity: 1; }
+  .scan-line {
+    position: absolute;
+    left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(0,122,255,0.8), transparent);
+    animation: scanMove 1.2s ease-in-out infinite;
+    box-shadow: 0 0 12px rgba(0,122,255,0.6);
+  }
+  @keyframes scanMove {
+    0%   { top: 20%; }
+    100% { top: 80%; }
+  }
+  .scan-corners {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -60%);
+    width: 160px; height: 160px;
+  }
+  .scan-corners::before,
+  .scan-corners::after {
+    content: "";
+    position: absolute;
+    width: 30px; height: 30px;
+    border-color: rgba(0,122,255,0.8);
+    border-style: solid;
+  }
+  .scan-corners::before {
+    top: 0; left: 0;
+    border-width: 3px 0 0 3px;
+    border-radius: 4px 0 0 0;
+  }
+  .scan-corners::after {
+    bottom: 0; right: 0;
+    border-width: 0 3px 3px 0;
+    border-radius: 0 0 4px 0;
+  }
+</style>
+</head>
+<body>
+<div class="device-wrap">
+<div class="device" id="device">
+
+  <!-- BG -->
+  <div class="bg-blur" id="bgBlur"></div>
+  <div class="bg-photo" id="bgPhoto"></div>
+  <div class="bg-overlay"></div>
+
+  <!-- Scan overlay -->
+  <div class="scan-overlay" id="scanOverlay">
+    <div class="scan-line"></div>
+    <div class="scan-corners"></div>
+  </div>
+
+  <!-- STATUS BAR -->
+  <div class="status-bar">
+    <div class="status-time" id="statusTime">9:41</div>
+    <div class="status-icons">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4l2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z"/></svg>
+      <svg viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="7" width="16" height="10" rx="2"/><path d="M20 10h1a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-1v-4z"/></svg>
+    </div>
+  </div>
+
+  <!-- SEARCH BUTTON -->
+  <button class="search-btn" id="searchBtn" onclick="toggleSearch()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="8"/>
+      <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+    </svg>
+  </button>
+
+  <!-- REVEAL BUTTON -->
+  <div class="reveal-wrap" id="revealWrap">
+    <button class="reveal-btn" onclick="revealContact()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+        <circle cx="12" cy="12" r="3"/>
+      </svg>
+      Reveal Contact
+    </button>
+  </div>
+
+  <!-- CALL CONTENT -->
+  <div class="call-content">
+
+    <!-- Pulse rings behind avatar -->
+    <div style="position:relative;width:120px;height:120px;margin-bottom:16px;">
+      <div class="pulse-ring"></div>
+      <div class="pulse-ring"></div>
+      <div class="pulse-ring"></div>
+
+      <!-- Unknown avatar -->
+      <div class="avatar-unknown" id="avatarUnknown">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/>
+        </svg>
+      </div>
+
+      <!-- Revealed photo -->
+      <img class="avatar-photo" id="avatarPhoto"
+        src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&h=400&fit=crop&crop=face&auto=format&q=80"
+        alt="Contact">
+    </div>
+
+    <!-- Label -->
+    <div class="call-label" id="callLabel">Unknown Caller ID</div>
+
+    <!-- Name -->
+    <div class="caller-name" id="callerName">Incoming Call</div>
+
+    <!-- Number (hidden initially) -->
+    <div class="caller-number" id="callerNumber">+123456789</div>
+
+    <!-- Duration -->
+    <div class="call-duration" id="callDuration">0:00</div>
+
+  </div>
+
+  <!-- MID ACTIONS -->
+  <div class="call-actions">
+    <div class="action-btn" onclick="toggleAction(this)">
+      <div class="action-circle">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+        </svg>
+      </div>
+      <span class="action-label">Mute</span>
+    </div>
+
+    <div class="action-btn" onclick="toggleAction(this)">
+      <div class="action-circle">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/>
+        </svg>
+      </div>
+      <span class="action-label">Message</span>
+    </div>
+
+    <div class="action-btn" onclick="toggleAction(this)">
+      <div class="action-circle">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/>
+        </svg>
+      </div>
+      <span class="action-label">Remind Me</span>
+    </div>
+  </div>
+
+  <!-- DECLINE / ANSWER -->
+  <div class="call-buttons">
+    <div class="call-btn-wrap">
+      <button class="call-btn decline" onclick="declineCall()">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M20.01 15.38c-1.23 0-2.42-.2-3.53-.56-.35-.12-.74-.03-1.01.24l-1.57 1.97c-2.83-1.35-5.48-3.9-6.89-6.83l1.95-1.66c.27-.28.35-.67.24-1.02-.37-1.11-.56-2.3-.56-3.53 0-.54-.45-.99-.99-.99H4.19C3.65 3 3 3.24 3 3.99 3 13.28 10.73 21 20.01 21c.71 0 .99-.63.99-1.18v-3.45c0-.54-.45-.99-.99-.99z"/>
+        </svg>
+      </button>
+      <span class="call-btn-label">Decline</span>
+    </div>
+
+    <div class="call-btn-wrap">
+      <button class="call-btn answer" onclick="answerCall()">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M20.01 15.38c-1.23 0-2.42-.2-3.53-.56-.35-.12-.74-.03-1.01.24l-1.57 1.97c-2.83-1.35-5.48-3.9-6.89-6.83l1.95-1.66c.27-.28.35-.67.24-1.02-.37-1.11-.56-2.3-.56-3.53 0-.54-.45-.99-.99-.99H4.19C3.65 3 3 3.24 3 3.99 3 13.28 10.73 21 20.01 21c.71 0 .99-.63.99-1.18v-3.45c0-.54-.45-.99-.99-.99z"/>
+        </svg>
+      </button>
+      <span class="call-btn-label">Accept</span>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<script>
+  // Clock
+  function updateTime() {
+    const now = new Date();
+    const h = now.getHours().toString().padStart(2,'0');
+    const m = now.getMinutes().toString().padStart(2,'0');
+    document.getElementById("statusTime").textContent = `${h}:${m}`;
+  }
+  updateTime();
+  setInterval(updateTime, 10000);
+
+  // Duration counter
+  let seconds = 0;
+  setInterval(() => {
+    const m = Math.floor(seconds / 60);
+    const s = (seconds % 60).toString().padStart(2,'0');
+    document.getElementById("callDuration").textContent = `${m}:${s}`;
+    seconds++;
+  }, 1000);
+
+  // State
+  let searchOpen = false;
+  let revealed = false;
+
+  // CONTACT DATA — меняй тут
+  const CONTACT = {
+    name: "James Miller",
+    number: "+123456789",
+    photo: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&h=400&fit=crop&crop=face&auto=format&q=80",
+    bgPhoto: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=800&auto=format&q=80"
+  };
+
+  function toggleSearch() {
+    if (revealed) return;
+    searchOpen = !searchOpen;
+    document.getElementById("revealWrap").classList.toggle("show", searchOpen);
+    if (searchOpen) {
+      document.getElementById("scanOverlay").classList.add("show");
+      setTimeout(() => {
+        document.getElementById("scanOverlay").classList.remove("show");
+      }, 1200);
+    }
+  }
+
+  function revealContact() {
+    if (revealed) return;
+    revealed = true;
+    searchOpen = false;
+
+    document.getElementById("revealWrap").classList.remove("show");
+
+    // Show scan briefly then reveal
+    document.getElementById("scanOverlay").classList.add("show");
+
+    setTimeout(() => {
+      document.getElementById("scanOverlay").classList.remove("show");
+
+      // Swap avatar
+      document.getElementById("avatarUnknown").classList.add("hide");
+      document.getElementById("avatarPhoto").src = CONTACT.photo;
+      document.getElementById("avatarPhoto").classList.add("show");
+
+      // BG
+      document.getElementById("bgPhoto").style.backgroundImage = `url('${CONTACT.bgPhoto}')`;
+      document.getElementById("bgPhoto").classList.add("show");
+      document.getElementById("bgBlur").classList.add("revealed");
+
+      // Update text
+      document.getElementById("callLabel").classList.add("hide");
+
+      const nameEl = document.getElementById("callerName");
+      nameEl.style.opacity = "0";
+      nameEl.style.transform = "translateY(8px)";
+      setTimeout(() => {
+        nameEl.textContent = CONTACT.name;
+        nameEl.style.transition = "all 0.5s ease";
+        nameEl.style.opacity = "1";
+        nameEl.style.transform = "translateY(0)";
+      }, 200);
+
+      document.getElementById("callerNumber").classList.add("show");
+
+    }, 900);
+  }
+
+  function toggleAction(el) {
+    el.querySelector(".action-circle").classList.toggle("active");
+  }
+
+  function declineCall() {
+    document.getElementById("device").style.transition = "opacity 0.4s ease";
+    document.getElementById("device").style.opacity = "0";
+    setTimeout(() => {
+      document.getElementById("device").style.opacity = "1";
+      // reset
+      revealed = false;
+      searchOpen = false;
+      document.getElementById("avatarUnknown").classList.remove("hide");
+      document.getElementById("avatarPhoto").classList.remove("show");
+      document.getElementById("bgPhoto").classList.remove("show");
+      document.getElementById("bgBlur").classList.remove("revealed");
+      document.getElementById("callLabel").classList.remove("hide");
+      document.getElementById("callerName").textContent = "Incoming Call";
+      document.getElementById("callerNumber").classList.remove("show");
+      document.getElementById("revealWrap").classList.remove("show");
+    }, 400);
+  }
+
+  function answerCall() {
+    document.getElementById("callDuration").style.color = "#34c759";
+  }
+</script>
+</body>
+</html>
